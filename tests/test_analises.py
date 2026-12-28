@@ -22,12 +22,42 @@ def test_pedido_valido():
 
     assert resposta.status_code == 201
     assert resposta.json() == {
-        "status": "recebido",
+        "decisao": "APROVADO",
         "cpf": "***.456.789-**",
-        "renda_mensal": "4500",
         "valor_solicitado": "10000",
         "parcelas": 12,
+        "valor_parcela": "974.87",
+        "comprometimento": "0.2166",
+        "motivos": [],
     }
+
+
+@pytest.mark.parametrize(
+    "cpf, decisao, motivos",
+    [
+        ("111.444.777-35", "EM_ANALISE", ["Score intermediário: precisa de análise manual"]),
+        ("987.654.321-00", "REPROVADO", ["Score abaixo do mínimo"]),
+        ("111.222.333-96", "REPROVADO", ["Possui dívidas em atraso"]),
+        ("222.333.444-05", "EM_ANALISE", ["CPF sem histórico de crédito"]),
+    ],
+)
+def test_decisao_depende_do_historico(cpf, decisao, motivos):
+    pedido = dict(PEDIDO, cpf=cpf)
+
+    resposta = client.post("/analises", json=pedido)
+
+    assert resposta.status_code == 201
+    assert resposta.json()["decisao"] == decisao
+    assert resposta.json()["motivos"] == motivos
+
+
+def test_valor_alto_para_a_renda_e_reprovado():
+    pedido = dict(PEDIDO, renda_mensal=1500, valor_solicitado=100000)
+
+    resposta = client.post("/analises", json=pedido)
+
+    assert resposta.json()["decisao"] == "REPROVADO"
+    assert resposta.json()["motivos"] == ["Parcela compromete mais de 30% da renda"]
 
 
 @pytest.mark.parametrize(

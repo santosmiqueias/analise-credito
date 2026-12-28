@@ -3,6 +3,7 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from cpf import cpf_valido, limpar_cpf
+from regras import Decisao
 
 
 class PedidoCredito(BaseModel):
@@ -22,9 +23,11 @@ class PedidoCredito(BaseModel):
         return cpf
 
 
-class PedidoRecebido(BaseModel):
-    status: str
+class ResultadoAnalise(BaseModel):
+    decisao: Decisao
     cpf: str
-    renda_mensal: Decimal
     valor_solicitado: Decimal
     parcelas: int
+    valor_parcela: Decimal
+    comprometimento: Decimal
+    motivos: list[str]
