@@ -1,12 +1,15 @@
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
+from redis import Redis
 from sqlalchemy.orm import Session
 
 import regras
 from banco import obter_sessao
 from bureau import consultar_historico
+from cache import obter_redis
 from cpf import mascarar_cpf
+from limite import verificar_limite
 from modelos import PedidoCredito, ResultadoAnalise
 from tabelas import Analise
 
@@ -17,6 +20,11 @@ app = FastAPI(
 )
 
 SessaoDep = Annotated[Session, Depends(obter_sessao)]
+RedisDep = Annotated[Redis, Depends(obter_redis)]
+
+
+def limitar_pedidos(request: Request, redis: RedisDep):
+    verificar_limite(redis, request.client.host)
 
 
 def para_resposta(analise):
@@ -53,10 +61,17 @@ def ver_regras():
     }
 
 
-@app.post("/analises", status_code=201, response_model=ResultadoAnalise, tags=["Análises"])
-def criar_analise(pedido: PedidoCredito, sessao: SessaoDep):
+@app.post(
+        "/analises", 
+        status_code=201, 
+        response_model=ResultadoAnalise, 
+        tags=["Análises"],
+        dependencies=[Depends(limitar_pedidos)],
+)
+
+def criar_analise(pedido: PedidoCredito, sessao: SessaoDep, redis: RedisDep):
     valor_parcela = regras.calcular_parcela(pedido.valor_solicitado, pedido.parcelas)
-    historico = consultar_historico(sessao, pedido.cpf)
+    historico = consultar_historico(sessao, redis, pedido.cpf)
     resultado = regras.decidir(pedido.renda_mensal, valor_parcela, historico)
 
     analise = Analise(
