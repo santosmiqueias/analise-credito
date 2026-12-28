@@ -24,6 +24,7 @@ class PedidoCredito(BaseModel):
 
 
 class ResultadoAnalise(BaseModel):
+    id: int
     decisao: Decisao
     cpf: str
     valor_solicitado: Decimal

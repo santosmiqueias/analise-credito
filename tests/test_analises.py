@@ -1,9 +1,4 @@
 import pytest
-from fastapi.testclient import TestClient
-
-from main import app
-
-client = TestClient(app)
 
 PEDIDO = {
     "cpf": "123.456.789-09",
@@ -17,14 +12,15 @@ def campos_com_erro(resposta):
     return [erro["loc"][-1] for erro in resposta.json()["detail"]]
 
 
-def test_pedido_valido():
+def test_pedido_valido(client):
     resposta = client.post("/analises", json=PEDIDO)
 
     assert resposta.status_code == 201
     assert resposta.json() == {
+        "id": 1,
         "decisao": "APROVADO",
         "cpf": "***.456.789-**",
-        "valor_solicitado": "10000",
+        "valor_solicitado": "10000.00",
         "parcelas": 12,
         "valor_parcela": "974.87",
         "comprometimento": "0.2166",
@@ -41,7 +37,7 @@ def test_pedido_valido():
         ("222.333.444-05", "EM_ANALISE", ["CPF sem histórico de crédito"]),
     ],
 )
-def test_decisao_depende_do_historico(cpf, decisao, motivos):
+def test_decisao_depende_do_historico(client, cpf, decisao, motivos):
     pedido = dict(PEDIDO, cpf=cpf)
 
     resposta = client.post("/analises", json=pedido)
@@ -51,7 +47,7 @@ def test_decisao_depende_do_historico(cpf, decisao, motivos):
     assert resposta.json()["motivos"] == motivos
 
 
-def test_valor_alto_para_a_renda_e_reprovado():
+def test_valor_alto_para_a_renda_e_reprovado(client):
     pedido = dict(PEDIDO, renda_mensal=1500, valor_solicitado=100000)
 
     resposta = client.post("/analises", json=pedido)
@@ -72,7 +68,7 @@ def test_valor_alto_para_a_renda_e_reprovado():
         ("parcelas", 49),
     ],
 )
-def test_pedido_com_valor_invalido(campo, valor):
+def test_pedido_com_valor_invalido(client, campo, valor):
     pedido = dict(PEDIDO, **{campo: valor})
 
     resposta = client.post("/analises", json=pedido)
@@ -81,17 +77,46 @@ def test_pedido_com_valor_invalido(campo, valor):
     assert campos_com_erro(resposta) == [campo]
 
 
-def test_pedido_sem_campos():
+def test_pedido_sem_campos(client):
     resposta = client.post("/analises", json={"cpf": "123.456.789-09"})
 
     assert resposta.status_code == 422
     assert campos_com_erro(resposta) == ["renda_mensal", "valor_solicitado", "parcelas"]
 
 
-def test_campo_extra_e_recusado():
+def test_campo_extra_e_recusado(client):
     pedido = dict(PEDIDO, aprovado=True)
 
     resposta = client.post("/analises", json=pedido)
 
     assert resposta.status_code == 422
     assert campos_com_erro(resposta) == ["aprovado"]
+
+
+def test_buscar_analise_salva(client):
+    criada = client.post("/analises", json=PEDIDO).json()
+
+    resposta = client.get(f"/analises/{criada['id']}")
+
+    assert resposta.status_code == 200
+    assert resposta.json() == criada
+
+
+def test_cada_analise_recebe_um_id_novo(client):
+    primeira = client.post("/analises", json=PEDIDO).json()
+    segunda = client.post("/analises", json=PEDIDO).json()
+
+    assert segunda["id"] == primeira["id"] + 1
+
+
+def test_buscar_analise_que_nao_existe(client):
+    resposta = client.get("/analises/999")
+
+    assert resposta.status_code == 404
+    assert resposta.json() == {"detail": "Análise não encontrada"}
+
+
+def test_id_que_nao_e_numero(client):
+    resposta = client.get("/analises/abc")
+
+    assert resposta.status_code == 422

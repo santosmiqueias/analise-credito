@@ -1,13 +1,9 @@
 from regras import Historico
+from tabelas import HistoricoCredito
 
 
-HISTORICOS = {
-    "12345678909": Historico(score=780, dividas_em_atraso=0), 
-    "11144477735": Historico(score=620, dividas_em_atraso=0),
-    "98765432100": Historico(score=450, dividas_em_atraso=0),
-    "11122233396": Historico(score=720, dividas_em_atraso=2),
-}
-
-
-def consultar_historico(cpf):
-    return HISTORICOS.get(cpf)
+def consultar_historico(sessao, cpf):
+    registro = sessao.get(HistoricoCredito, cpf)
+    if registro is None:
+        return None
+    return Historico(score=registro.score, dividas_em_atraso=registro.dividas_em_atraso)

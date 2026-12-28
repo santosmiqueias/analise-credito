@@ -1,15 +1,35 @@
-from fastapi import FastAPI
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, HTTPException
+from sqlalchemy.orm import Session
 
 import regras
+from banco import obter_sessao
 from bureau import consultar_historico
 from cpf import mascarar_cpf
 from modelos import PedidoCredito, ResultadoAnalise
+from tabelas import Analise
 
 app = FastAPI(
     title="Análise de Crédito",
     description="API que simula uma análise de crédito. Projeto de estudo: dados fictícios.",
     version="0.1.0",
 )
+
+SessaoDep = Annotated[Session, Depends(obter_sessao)]
+
+
+def para_resposta(analise):
+    return ResultadoAnalise(
+        id=analise.id,
+        decisao=analise.decisao,
+        cpf=mascarar_cpf(analise.cpf),
+        valor_solicitado=analise.valor_solicitado,
+        parcelas=analise.parcelas,
+        valor_parcela=analise.valor_parcela,
+        comprometimento=analise.comprometimento,
+        motivos=analise.motivos,
+    )
 
 
 @app.get("/saude", tags=["Sistema"])
@@ -24,7 +44,7 @@ def sobre():
 
 @app.get("/regras", tags=["Sistema"])
 def ver_regras():
-    return{
+    return {
         "taxa_juros_mensal": regras.TAXA_JUROS_MENSAL,
         "renda_minima": regras.RENDA_MINIMA,
         "score_minimo": regras.SCORE_MINIMO,
@@ -33,18 +53,32 @@ def ver_regras():
     }
 
 
-@app.post("/analises", status_code = 201, response_model=ResultadoAnalise, tags = ["Análises"])
-def criar_analise(pedido: PedidoCredito):
+@app.post("/analises", status_code=201, response_model=ResultadoAnalise, tags=["Análises"])
+def criar_analise(pedido: PedidoCredito, sessao: SessaoDep):
     valor_parcela = regras.calcular_parcela(pedido.valor_solicitado, pedido.parcelas)
-    historico = consultar_historico(pedido.cpf)
+    historico = consultar_historico(sessao, pedido.cpf)
     resultado = regras.decidir(pedido.renda_mensal, valor_parcela, historico)
 
-    return ResultadoAnalise(
-        decisao=resultado.decisao,
-        cpf=mascarar_cpf(pedido.cpf),
+    analise = Analise(
+        cpf=pedido.cpf,
+        renda_mensal=pedido.renda_mensal,
         valor_solicitado=pedido.valor_solicitado,
         parcelas=pedido.parcelas,
         valor_parcela=valor_parcela,
         comprometimento=resultado.comprometimento,
+        decisao=resultado.decisao,
         motivos=resultado.motivos,
     )
+    sessao.add(analise)
+    sessao.commit()
+    sessao.refresh(analise)
+
+    return para_resposta(analise)
+
+
+@app.get("/analises/{analise_id}", response_model=ResultadoAnalise, tags=["Análises"])
+def buscar_analise(analise_id: int, sessao: SessaoDep):
+    analise = sessao.get(Analise, analise_id)
+    if analise is None:
+        raise HTTPException(status_code=404, detail="Análise não encontrada")
+    return para_resposta(analise)
