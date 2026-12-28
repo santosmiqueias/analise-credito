@@ -1,0 +1,17 @@
+{
+    "name": "analise-credito",
+    "image": "mcr.microsoft.com/devcontainers/python:3.15",
+    "features": {
+        "ghcr.io/devcontainers/features/docker-in-docker:4": {}
+    },
+    "postCreateCommand": "pip install -r requirements-dev.txt",
+    "forwardPorts": [8000],
+    "remoteEnv": {
+        "DATABASE_URL": "postgresql+psycopg://postgres:postgres@localhost/analise_credito"
+    },
+    "customizations": {
+        "vscode": {
+            "extensions": ["ms-python.python"]
+        }
+    }
+}
