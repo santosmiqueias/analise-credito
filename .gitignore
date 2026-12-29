@@ -3,5 +3,5 @@ __pycache__/
 *.pyc
 .env
 .pytest_cache/
-.DS_Storedump.rdb
+.DS_Store
 dump.rdb
