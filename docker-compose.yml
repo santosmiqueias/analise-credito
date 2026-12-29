@@ -39,11 +39,10 @@ services:
   criar-topico:
     image: apache/kafka:4.4.0
     command: >
+      sh -c "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092
+      --create --if-not-exists --topic analises-concluidas --partitions 3 &&
       /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092
-      --create --if-not-exists --topic analises-concluidas --partitions 3
-    depends_on:
-      kafka:
-        condition: service_healthy
+      --create --if-not-exists --topic analises-concluidas-dlq --partitions 1"
 
   api:
     build: .

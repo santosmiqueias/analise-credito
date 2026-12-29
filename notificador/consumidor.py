@@ -1,31 +1,79 @@
-import json 
-import os
+import json
+import time
 
-from kafka import KafkaConsumer
+from kafka import KafkaConsumer, KafkaProducer
 
+from config import ler_obrigatoria
 from notificador.mensagens import montar_mensagem
 
-SERVIDOR_KAFKA = os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
 TOPICOS_ANALISES = "analises-concluidas"
+TOPICO_DLQ = "analises-concluidas-dlq"
+TENTATIVAS = 3
+ESPERA_INICIAL = 1
+
+
+class ErroTemporario(Exception):
+    """Falha que pode dar certo numa nova tentativa (rede, serviço fora do ar)."""
+
+
+def enviar(evento, texto):
+    # No mundo real, aqui entraria a chamada a um serviço de SMS ou e-mail.
+    print(f"[análise {evento['id']}] para {evento['cpf']}: {texto}")
+
+
+def com_retry(funcao, tentativas=TENTATIVAS, espera=ESPERA_INICIAL, dormir=time.sleep):
+    for tentativa in range(1, tentativas + 1):
+        try:
+            return funcao()
+        except ErroTemporario as erro:
+            if tentativa == tentativas:
+                raise
+            print(f"Tentativa {tentativa} falhou ({erro}). Nova tentativa em {espera}s.")
+            dormir(espera)
+            espera *= 2
+
+
+def processar(valor, enviar=enviar, dormir=time.sleep):
+    evento = json.loads(valor)
+    texto = montar_mensagem(evento)
+    com_retry(lambda: enviar(evento, texto), dormir=dormir)
+
+
+def montar_registro_dlq(mensagem, erro):
+    return {
+        "erro": f"{type(erro).__name__}: {erro}",
+        "particao": mensagem.partition,
+        "offset": mensagem.offset,
+        "valor": mensagem.value.decode("utf-8", errors="replace"),
+    }
 
 
 def main():
+    servidor = ler_obrigatoria("KAFKA_BOOTSTRAP_SERVERS")
     consumidor = KafkaConsumer(
         TOPICOS_ANALISES,
-        bootstrap_servers=SERVIDOR_KAFKA,
+        bootstrap_servers=servidor,
         group_id="notificador",
         auto_offset_reset="earliest",
+        enable_auto_commit=False,
     )
+    produtor = KafkaProducer(bootstrap_servers=servidor)
     print("Notificador esperando eventos... (Ctrl+C para sair)")
 
     try:
         for mensagem in consumidor:
-            evento = json.loads(mensagem.value)
-            print(f"[análise {evento['id']}] para {evento['cpf']}: {montar_mensagem(evento)}")
+            try:
+                processar(mensagem.value)
+            except Exception as erro:
+                registro = montar_registro_dlq(mensagem, erro)
+                produtor.send(TOPICO_DLQ, json.dumps(registro).encode("utf-8")).get(timeout=5)
+                print(f"Mensagem do offset {mensagem.offset} enviada para a DLQ: {registro['erro']}")
+            consumidor.commit()
     except KeyboardInterrupt:
         print("\nNotificador desligado.")
     finally:
         consumidor.close()
+        produtor.close()
 
 
 if __name__ == "__main__":
