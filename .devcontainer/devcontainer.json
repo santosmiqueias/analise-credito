@@ -2,7 +2,9 @@
     "name": "analise-credito",
     "image": "mcr.microsoft.com/devcontainers/python:3.15",
     "features": {
-        "ghcr.io/devcontainers/features/docker-in-docker:4": {}
+        "ghcr.io/devcontainers/features/docker-in-docker:4": {
+            "moby": false
+        }
     },
     "postCreateCommand": "pip install -r requirements-dev.txt",
     "forwardPorts": [8000],
