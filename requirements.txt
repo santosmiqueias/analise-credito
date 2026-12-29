@@ -2,3 +2,4 @@ fastapi[standard]==0.169.0
 sqlalchemy==2.1.10
 psycopg[binary]==3.3.11
 redis==8.2.1
+kafka-python==3.0.13
