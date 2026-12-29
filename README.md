@@ -13,8 +13,9 @@ API que simula a análise de um pedido de crédito: recebe CPF, renda, valor e n
 - **PostgreSQL** + **SQLAlchemy** (análises salvas e birô de crédito)
 - **Redis** (cache do birô e limite de pedidos por IP)
 - **Kafka** (evento a cada análise, lido por um serviço notificador)
+- **Resiliência:** validação das variáveis na subida, commit manual, retry com backoff e DLQ no notificador
 - **Docker** e **Docker Compose** (sistema completo com um comando)
-- **pytest** + **GitHub Actions** (61 testes rodando a cada push)
+- **pytest** + **GitHub Actions** (72 testes rodando a cada push)
 
 ## Arquitetura
 
