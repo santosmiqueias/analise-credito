@@ -1,10 +1,12 @@
 import json 
-import os
+
 from functools import cache
 
 from kafka import KafkaProducer
 
-SERVIDOR_KAFKA = os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
+from config import ler_obrigatoria
+
+SERVIDOR_KAFKA = ler_obrigatoria("KAFKA_BOOTSTRAP_SERVERS")
 TOPICOS_ANALISES = "analises-concluidas"
 
 
