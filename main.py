@@ -44,7 +44,7 @@ def para_resposta(analise):
 
 @app.get("/saude", tags=["Sistema"])
 def saude():
-    return {"status": "ok"}
+    return {"status": "OK"}
 
 
 @app.get("/sobre", tags=["Sistema"])
