@@ -57,18 +57,18 @@ def test_retry_nao_repete_erro_que_nao_e_temporario():
     assert funcao.chamadas == 1
 
 
-def test_processar_envia_a_mensagem_montada():
+def test_processar_envia_a_mensagem_montada(redis):
     enviados = []
 
-    processar(json.dumps(EVENTO).encode(), enviar=lambda evento, texto: enviados.append(texto))
+    processar(json.dumps(EVENTO).encode(), redis, enviar=lambda evento, texto: enviados.append(texto))
 
     assert enviados == ["Boa notícia! Seu crédito de R$ 10000.00 foi aprovado em 12x de R$ 974.87."]
 
 
 @pytest.mark.parametrize("valor", [b"isso nao e json", json.dumps({"id": 1}).encode()])
-def test_processar_falha_com_mensagem_malformada(valor):
+def test_processar_falha_com_mensagem_malformada(valor, redis):
     with pytest.raises(Exception):
-        processar(valor, enviar=lambda evento, texto: None)
+        processar(valor, redis, enviar=lambda evento, texto: None)
 
 
 def test_registro_da_dlq_guarda_o_erro_e_a_mensagem_original():
@@ -82,3 +82,29 @@ def test_registro_da_dlq_guarda_o_erro_e_a_mensagem_original():
         "offset": 7,
         "valor": "isso nao e json",
     }
+
+def test_processar_marca_a_analise_como_notificada(redis):
+    processar(json.dumps(EVENTO).encode(), redis, enviar=lambda evento, texto: None)
+
+    assert redis.exists("notificado:1") == 1
+    assert 0 < redis.ttl("notificado:1") <= 7 * 24 * 60 * 60
+
+
+def test_processar_ignora_evento_repetido(redis):
+    enviados = []
+    valor = json.dumps(EVENTO).encode()
+
+    processar(valor, redis, enviar=lambda evento, texto: enviados.append(texto))
+    processar(valor, redis, enviar=lambda evento, texto: enviados.append(texto))
+
+    assert len(enviados) == 1
+
+
+def test_falha_no_envio_nao_marca_como_notificada(redis):
+    def enviar_que_falha(evento, texto):
+        raise ErroTemporario("serviço fora do ar")
+
+    with pytest.raises(ErroTemporario):
+        processar(json.dumps(EVENTO).encode(), redis, enviar=enviar_que_falha, dormir=lambda segundos: None)
+
+    assert redis.exists("notificado:1") == 0

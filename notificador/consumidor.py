@@ -2,6 +2,7 @@ import json
 import time
 
 from kafka import KafkaConsumer, KafkaProducer
+from redis import Redis
 
 from config import ler_obrigatoria
 from notificador.mensagens import montar_mensagem
@@ -10,7 +11,7 @@ TOPICOS_ANALISES = "analises-concluidas"
 TOPICO_DLQ = "analises-concluidas-dlq"
 TENTATIVAS = 3
 ESPERA_INICIAL = 1
-
+VALIDADE_DA_MARCA = 7 * 24 * 60 * 60 # 7 dias, em segundos
 
 class ErroTemporario(Exception):
     """Falha que pode dar certo numa nova tentativa (rede, serviço fora do ar)."""
@@ -33,10 +34,17 @@ def com_retry(funcao, tentativas=TENTATIVAS, espera=ESPERA_INICIAL, dormir=time.
             espera *= 2
 
 
-def processar(valor, enviar=enviar, dormir=time.sleep):
+def processar(valor, redis, enviar=enviar, dormir=time.sleep):
     evento = json.loads(valor)
+    chave = f"notificado:{evento['id']}"
+
+    if redis.exists(chave):
+        print(f"[análise {evento['id']}] já notificada. Duplicada ignorada.")
+        return
+
     texto = montar_mensagem(evento)
     com_retry(lambda: enviar(evento, texto), dormir=dormir)
+    redis.set(chave, 1, ex=VALIDADE_DA_MARCA)
 
 
 def montar_registro_dlq(mensagem, erro):
@@ -58,12 +66,13 @@ def main():
         enable_auto_commit=False,
     )
     produtor = KafkaProducer(bootstrap_servers=servidor)
+    redis = Redis.from_url(ler_obrigatoria("REDIS_URL"))
     print("Notificador esperando eventos... (Ctrl+C para sair)")
 
     try:
         for mensagem in consumidor:
             try:
-                processar(mensagem.value)
+                processar(mensagem.value, redis)
             except Exception as erro:
                 registro = montar_registro_dlq(mensagem, erro)
                 produtor.send(TOPICO_DLQ, json.dumps(registro).encode("utf-8")).get(timeout=5)

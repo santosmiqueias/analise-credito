@@ -43,6 +43,9 @@ services:
       --create --if-not-exists --topic analises-concluidas --partitions 3 &&
       /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092
       --create --if-not-exists --topic analises-concluidas-dlq --partitions 1"
+    depends_on:
+      kafka:
+        condition: service_healthy
 
   api:
     build: .
@@ -64,9 +67,13 @@ services:
   notificador:
     build: .
     command: python -m notificador.consumidor
+    restart: on-failure
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      REDIS_URL: redis://redis:6379/0
     depends_on:
+      redis:
+        condition: service_healthy
       criar-topico:
         condition: service_completed_successfully
 
